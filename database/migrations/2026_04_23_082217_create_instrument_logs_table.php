@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('patient_name')->nullable();
             $table->string('patient_gender')->nullable();
             $table->date('patient_dob')->nullable();
+            $table->longText('json_result')->nullable();
             $table->timestamps();
         });
     }

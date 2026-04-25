@@ -1,17 +1,20 @@
 <?php
 
 use Livewire\Component;
+use Livewire\Attributes\On;
 use App\Models\InstrumentLog;
 use App\Models\LabResult;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Transaction;
 use Carbon\Carbon;
+use App\Services\InstrumentParseService;
 
 new class extends Component {
     public $rawContent = '';
     public $jsonResult = '';
     public $savedResults = [];
     public $patientResult;
+    public $currentId;
 
     public function parseData()
     {
@@ -89,7 +92,9 @@ new class extends Component {
             }
         }
 
-        $this->jsonResult = json_encode($data, JSON_PRETTY_PRINT);
+        // $data = InstrumentParseService::parseHumaCount5D($this->rawContent);
+
+        // $this->jsonResult = json_encode($data, JSON_PRETTY_PRINT);
         $this->storeToDatabase($data);
     }
 
@@ -98,13 +103,14 @@ new class extends Component {
         DB::transaction(function () use ($parsedData) {
             // 1. Simpan Log
             $log = InstrumentLog::create([
-                'instrument_name' => 'HUMAN HumaCount 5D',
+                'instrument_name' => 'HumaCount5D',
                 'raw_payload' => $this->rawContent,
                 'sample_id' => $parsedData['sample_id'] ?? '5',
                 'patient_name' => $parsedData['patient']['name'] ?? null,
                 'patient_id' => $parsedData['patient']['id'] ?? null,
                 'patient_dob' => $parsedData['patient']['birth_date'] ?? null,
                 'patient_gender' => $parsedData['patient']['gender'] ?? null,
+                'json_result' => json_encode($parsedData),
             ]);
 
             // 2. Simpan Results
@@ -130,7 +136,17 @@ new class extends Component {
 
     public function render()
     {
-        return $this->view();
+        $this->patientResult = InstrumentLog::latest()->first();
+        $this->jsonResult = json_encode(json_decode($this->patientResult->json_result), JSON_PRETTY_PRINT);
+
+        if ($this->patientResult) {
+            $this->savedResults = LabResult::where('instrument_log_id', $this->patientResult->id)->get();
+        }
+        return $this->view([
+            'savedResults' => $this->savedResults,
+            'patientResult' => $this->patientResult,
+            'jsonResult' => $this->jsonResult,
+        ]);
     }
 };
 ?>
@@ -288,7 +304,6 @@ OBR|2||5|00002^Manual Count^99MRC
                         </button>
                     @endif
                 </div>
-
                 <textarea id="jsonOutput" readonly
                     class="w-full h-80 p-3 font-mono text-xs border border-gray-300 rounded-md bg-gray-900 text-green-400"
                     placeholder="Hasil JSON akan muncul di sini...">{{ $jsonResult }}</textarea>
@@ -301,6 +316,9 @@ OBR|2||5|00002^Manual Count^99MRC
                 <div class="text-xs text-gray-500">Patient name: {{ $patientResult->patient_name ?? '-' }}</div>
                 <div class="text-xs text-gray-500">Patient DO: {{ $patientResult->patient_dob ?? '-' }}</div>
                 <div class="text-xs text-gray-500">Gender: {{ $patientResult->patient_gender ?? '-' }}</div>
+                <div class="text-xs text-gray-800 font-bold">Created At:
+                    {{ $patientResult?->created_at?->format('d-m-Y H:i:s') ?? '-' }}
+                </div>
             </div>
 
             <table class="w-full text-left border-collapse">
